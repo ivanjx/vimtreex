@@ -157,16 +157,10 @@ of the worst one and show their count; folders take the color.
 ==============================================================================
 7. ICONS                                                      *vimtreex-icons*
 
-With `icons.enabled = 'auto'`, icons show when the font is a Nerd Font:
-
-- `vim.g.have_nerd_font` when set
-- `guifont` in GUIs
-- the font of WezTerm, kitty or ghostty
-- Windows Terminal: the font of the current profile in its settings.json
-
-Set `icons.enabled = true` or `false` to skip detection. File icons come
-from mini.icons or nvim-web-devicons when installed (`icons.provider`), else
-from a built-in table.
+Icons use Nerd Font glyphs and are on by default. Without a Nerd Font, set
+`icons.enabled = false` for plain glyphs that render in any font. File icons
+come from mini.icons or nvim-web-devicons when installed (`icons.provider`),
+else from a built-in table.
 
                                                              *vimtreex-glyphs*
 `glyphs` overrides the glyphs of the set in use: `arrow_closed`,
@@ -198,7 +192,7 @@ from a built-in table.
       enabled = true,
       min_severity = vim.diagnostic.severity.WARN,
     },
-    icons = { enabled = 'auto', provider = 'auto' },
+    icons = { enabled = true, provider = 'auto' },
     glyphs = {},
     mouse = {
       enabled = true,

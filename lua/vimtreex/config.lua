@@ -32,8 +32,7 @@ M.defaults = {
   },
 
   icons = {
-    -- 'auto': Nerd Font icons when the terminal font is a Nerd Font (see :h vimtreex-icons), else plain glyphs
-    enabled = 'auto',
+    enabled = true,           -- Nerd Font icons; false: plain glyphs that render in any font
     provider = 'auto',        -- 'auto' | 'mini' | 'devicons' | 'builtin'
   },
 

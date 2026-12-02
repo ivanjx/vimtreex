@@ -12,7 +12,7 @@ It is meant to replace `nvim-tree.lua`. It has no dependencies; when [vimdiffx](
 - **File operations:** create (nested paths, a trailing `/` makes a folder), rename (buffers follow), delete to the trash or permanently, cut / copy / paste, duplicate. Name clashes ask whether to replace, keep both or skip. Confirmations are menus, so they work with the mouse too.
 - **Git:** VS Code-style colored names with a right-aligned status letter, `●` on folders with changes. Git-ignored files are hidden (toggle with `I`). Updates when files or `.git` change.
 - **Diagnostics:** names take the color of their worst problem, files show the count, folders the color.
-- **Icons:** file type icons when the terminal font is a Nerd Font. It is detected for Windows Terminal, WezTerm, kitty, ghostty and GUIs with `guifont`; set `vim.g.have_nerd_font` or `icons.enabled` to force it. Uses mini.icons or nvim-web-devicons when installed, else a built-in table.
+- **Icons:** Nerd Font file type icons, on by default; `icons.enabled = false` switches to plain glyphs for fonts without them. Uses mini.icons or nvim-web-devicons when installed, else a built-in table.
 - **Follows you:** the current file is revealed as you switch buffers, `:cd` changes the root, `nvim dir` and `:edit dir` open the tree on that folder.
 - Folders with a single folder inside show as one line (`src/main/java`). Names sort naturally (`file2` before `file10`).
 - One tree shared by every tabpage.
@@ -126,7 +126,7 @@ require('vimtreex').setup({
   git = { enabled = true, cmd = 'git' },
   diagnostics = { enabled = true, min_severity = vim.diagnostic.severity.WARN },
   icons = {
-    enabled = 'auto',         -- true | false | 'auto' (Nerd Font detected)
+    enabled = true,           -- Nerd Font icons; false: plain glyphs
     provider = 'auto',        -- 'auto' | 'mini' | 'devicons' | 'builtin'
   },
   glyphs = {},                -- override arrows, folder icons, git letters, buttons
