@@ -1,0 +1,241 @@
+*vimtreex.txt*  A mouse-friendly file tree for Nvim, in pure Lua
+
+==============================================================================
+CONTENTS                                                   *vimtreex-contents*
+
+  1. Introduction ............................ |vimtreex-intro|
+  2. Commands ................................ |vimtreex-commands|
+  3. Mouse ................................... |vimtreex-mouse|
+  4. Keys .................................... |vimtreex-keys|
+  5. The rail ................................ |vimtreex-rail|
+  6. Git and diagnostics ..................... |vimtreex-git|
+  7. Icons ................................... |vimtreex-icons|
+  8. Configuration ........................... |vimtreex-config|
+  9. Highlights .............................. |vimtreex-highlights|
+  10. Lua API ................................ |vimtreex-api|
+
+==============================================================================
+1. INTRODUCTION                                               *vimtreex-intro*
+
+vimtreex shows a folder as a tree in a window at the side of the screen. It
+has no dependencies and needs Nvim 0.11 or newer.
+
+It works without any setup. `require('vimtreex').setup({...})` changes the
+options (|vimtreex-config|).
+
+The tree buffer is shared by every tabpage; each tabpage has its own window.
+The root folder is shown in the winbar, with buttons for new file, new
+folder, refresh, collapse all and hide.
+
+Folders whose only child is a folder show as one line (`src/main/java`).
+Folders sort first; names sort naturally (`file2` before `file10`).
+
+==============================================================================
+2. COMMANDS                                                *vimtreex-commands*
+
+                                                                        *:Vtx*
+:Vtx [toggle]           Show or hide the tree.
+:Vtx open [dir]         Show the tree (on dir) and focus it.
+:Vtx hide               Collapse the tree to the rail (|vimtreex-rail|).
+:Vtx close              Close the tree and the rail.
+:Vtx find [file]        Show the tree with file selected (default: the
+                        current buffer). A file outside the root shows the
+                        working directory, the git repository or the folder
+                        holding it.
+:Vtx refresh            Reload folders, git status and diagnostics.
+:Vtx collapse           Collapse all folders.
+:Vtx root [dir]         Show dir (default: the working directory).
+
+==============================================================================
+3. MOUSE                                                      *vimtreex-mouse*
+
+The tree reacts to the mouse even when it does not have focus.
+
+  click                 open a file / expand or collapse a folder;
+                        clears the selection
+  double click          open (with `mouse.open_on_click = false`)
+  middle click          open a file to the side
+  right click           actions menu; on empty space: folder actions
+  ctrl+click            add to / remove from the selection
+  shift+click           select from the last clicked line
+  drag onto a folder    move or copy there (asks with `mouse.confirm_drop`);
+                        onto a file: its folder; onto empty space: the root
+  drag onto a window    open the files in that window
+  winbar root name      show a parent folder, the working directory or
+                        another folder
+  winbar buttons        new file, new folder, refresh, collapse all, hide
+  rail                  show the tree
+
+Dragging near the top or bottom of the tree scrolls it. Dragging the
+separator resizes the tree; the width is kept when it is hidden and shown.
+
+==============================================================================
+4. KEYS                                                        *vimtreex-keys*
+
+`g?` lists the keys and `.` opens the actions menu of the item under the
+cursor. Keys are set per action with `keymaps` (|vimtreex-config|).
+
+Action              Default         What ~
+open                <CR> o          open file / toggle folder
+preview             <Tab>           open file, stay in the tree
+vsplit              <C-v>           open to the side
+split               <C-x>           open below
+tabnew              <C-t>           open in a new tab
+expand              l               expand folder / go to its first item
+collapse            h               collapse folder / go to its parent
+close_parent        <BS>            collapse the parent folder
+create              a               new file (end with / for a folder;
+                                    nested paths are created)
+create_folder       A               new folder
+rename              r <F2>          rename (or move: type a path)
+delete              d <Del>         move to the trash or delete
+delete_permanent    D               delete permanently
+cut                 x               cut
+copy                c <C-c>         copy
+paste               p               paste into the folder under the cursor
+duplicate                           copy next to itself
+copy_name           y               copy the name
+copy_relative_path  Y               copy the path relative to the root
+copy_path           gy              copy the absolute path
+system_open         s               open with the system app
+reveal                              show in the system file manager
+terminal                            terminal in the folder
+find_files                          `:Files` in the folder (fzf.vim)
+toggle_select       m               select / unselect
+clear_selection     <Esc>           clear the selection
+refresh             R               reload
+collapse_all        W               collapse all folders
+expand_all          E               expand every folder below
+toggle_dotfiles     H               show / hide dotfiles
+toggle_gitignored   I               show / hide git-ignored files
+root_up             -               show the parent folder
+set_root            <C-]>           show only this folder
+root_menu                           pick the folder to show
+next_git            ]c              next git change
+prev_git            [c              previous git change
+git_diff            gd              open the changes in vimdiffx
+git_history         gh              file history in vimdiffx
+hide                q               hide (collapse to the rail)
+help                g?              list the keys
+menu                .               actions menu
+
+Actions on several items (delete, cut, copy, copy paths, select) act on the
+selection when the cursor is on a selected item, and on the selected lines
+in visual mode.
+
+Copying into the folder an item is in names it "name copy.ext". Name clashes
+ask: Replace, Keep Both or Skip. A folder cannot be moved into itself.
+
+Renaming and moving update the buffers of the files. Deleting closes their
+buffers unless they have unsaved changes.
+
+==============================================================================
+5. THE RAIL                                                    *vimtreex-rail*
+
+Hiding the tree (`q`, the winbar button, |:Vtx| hide or toggle) leaves a
+2-column strip at the edge of the screen. Click it, press <CR> in it or
+toggle again to bring the tree back. Set `rail = false` to close the window
+instead.
+
+`:q` in the last editor window of a tabpage closes the tree and the rail
+too, so the tabpage (or Nvim) closes.
+
+==============================================================================
+6. GIT AND DIAGNOSTICS                                          *vimtreex-git*
+
+In a git repository, names are colored by status with a letter on the
+right: M modified, A added, R renamed, D deleted, U untracked, ! conflict.
+Folders with changes are colored and show `●`. Git-ignored files are hidden;
+`I` shows them dimmed.
+
+The status updates when files are saved, when files change on disk and when
+`.git` changes (commits, checkouts, staging in other programs).
+
+Files with diagnostics (`diagnostics.min_severity` and worse) take the color
+of the worst one and show their count; folders take the color.
+
+==============================================================================
+7. ICONS                                                      *vimtreex-icons*
+
+With `icons.enabled = 'auto'`, icons show when the font is a Nerd Font:
+
+- `vim.g.have_nerd_font` when set
+- `guifont` in GUIs
+- the font of WezTerm, kitty or ghostty
+- Windows Terminal: the font of the current profile in its settings.json
+
+Set `icons.enabled = true` or `false` to skip detection. File icons come
+from mini.icons or nvim-web-devicons when installed (`icons.provider`), else
+from a built-in table.
+
+                                                             *vimtreex-glyphs*
+`glyphs` overrides the glyphs of the set in use: `arrow_closed`,
+`arrow_open`, `folder`, `folder_open`, `folder_empty`, `folder_empty_open`,
+`folder_link`, `file`, `indent`, `symlink_arrow`, `folder_changed`,
+`git = { modified, renamed, deleted, added, untracked, conflict, ignored }`,
+`buttons = { new_file, new_folder, refresh, collapse, hide, show }`.
+
+==============================================================================
+8. CONFIGURATION                                             *vimtreex-config*
+
+>lua
+  require('vimtreex').setup({
+    width = 30,
+    rail = true,
+    side = 'left',              -- 'left' | 'right'
+    follow = true,              -- reveal the current file
+    sync_cwd = true,            -- :cd changes the root
+    hijack_directories = true,  -- `nvim dir`, `:edit dir` open the tree
+    group_empty = true,
+    indent_markers = false,
+    filters = {
+      dotfiles = false,
+      gitignored = true,
+      custom = { '^%.git$' },   -- Lua patterns matched against names
+    },
+    git = { enabled = true, cmd = 'git' },
+    diagnostics = {
+      enabled = true,
+      min_severity = vim.diagnostic.severity.WARN,
+    },
+    icons = { enabled = 'auto', provider = 'auto' },
+    glyphs = {},
+    mouse = {
+      enabled = true,
+      open_on_click = true,     -- false: click selects, double click opens
+      hover = true,             -- sets 'mousemoveevent'
+      drag_drop = true,
+      confirm_drop = true,
+    },
+    watch = true,
+    trash_cmd = nil,            -- e.g. { 'trash' }; paths are appended
+    keymaps = {},               -- action = 'key' | { 'keys' } | false
+  })
+<
+==============================================================================
+9. HIGHLIGHTS                                            *vimtreex-highlights*
+
+Every group is a default link; override them in your colorscheme.
+
+VimtreexFolder VimtreexFolderIcon VimtreexFile VimtreexArrow VimtreexIndent
+VimtreexSymlink VimtreexEmpty VimtreexCurrent VimtreexSelected
+VimtreexHover VimtreexDropTarget VimtreexCut VimtreexRoot VimtreexWinbar
+VimtreexButton VimtreexRail VimtreexRailButton VimtreexMenuKey
+VimtreexMenuDisabled
+VimtreexGitModified VimtreexGitAdded VimtreexGitRenamed VimtreexGitDeleted
+VimtreexGitUntracked VimtreexGitConflict VimtreexGitIgnored
+VimtreexDiagError VimtreexDiagWarn VimtreexDiagInfo VimtreexDiagHint
+
+==============================================================================
+10. LUA API                                                     *vimtreex-api*
+
+require('vimtreex').toggle()            show / hide
+require('vimtreex').open({focus, path}) show
+require('vimtreex').hide()              collapse to the rail
+require('vimtreex').close()             close tree and rail
+require('vimtreex').find(path?)         show with a file selected
+require('vimtreex').refresh()           reload
+require('vimtreex').set_root(path)      show a folder
+require('vimtreex').button(label?)      clickable bar segment that toggles
+
+ vim:tw=78:ts=8:ft=help:norl:
