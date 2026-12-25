@@ -15,6 +15,9 @@ M.links = {
   VimtreexHover = 'CursorLine',
   VimtreexDropTarget = 'PmenuSel',
   VimtreexCut = 'Comment',
+  VimtreexUnsaved = 'DiagnosticWarn',
+  VimtreexFilter = 'Special',
+  VimtreexMatch = 'Search',
 
   VimtreexGitModified = 'Changed',
   VimtreexGitRenamed = 'Changed',

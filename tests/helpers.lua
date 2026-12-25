@@ -207,6 +207,7 @@ function M.cleanup()
 
   require('vimtreex.watch').stop_all()
   require('vimtreex.git').reset()
+  require('vimtreex.filter').reset()
   require('vimtreex.config').setup()
 
   state.root = nil

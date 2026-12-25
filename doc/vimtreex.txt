@@ -44,6 +44,8 @@ Folders sort first; names sort naturally (`file2` before `file10`).
                         holding it.
 :Vtx refresh            Reload folders, git status and diagnostics.
 :Vtx collapse           Collapse all folders.
+:Vtx filter [text]      Show only matching files; asks without text
+                        (|vimtreex-filter|).
 :Vtx root [dir]         Show dir (default: the working directory).
 
 ==============================================================================
@@ -102,7 +104,8 @@ reveal                              show in the system file manager
 terminal                            terminal in the folder
 find_files                          `:Files` in the folder (fzf.vim)
 toggle_select       m               select / unselect
-clear_selection     <Esc>           clear the selection
+clear_selection     <Esc>           clear the selection, else the filter
+filter              f               show matching files (|vimtreex-filter|)
 refresh             R               reload
 collapse_all        W               collapse all folders
 expand_all          E               expand every folder below
@@ -129,6 +132,16 @@ ask: Replace, Keep Both or Skip. A folder cannot be moved into itself.
 Renaming and moving update the buffers of the files. Deleting closes their
 buffers unless they have unsaved changes.
 
+                                                             *vimtreex-filter*
+`f` (or |:Vtx| filter) narrows the tree as you type to the files whose path
+has every word. Case matters once the text has an upper-case letter. <CR>
+keeps the filter, <Esc> ends it; so does a click on it in the winbar, or
+creating, renaming or pasting an item.
+
+In a git repository git-ignored files are never found. Elsewhere the first
+50000 files are searched. At most 300 matches show, those with the words in
+the file name first.
+
 ==============================================================================
 5. THE RAIL                                                    *vimtreex-rail*
 
@@ -154,6 +167,8 @@ The status updates when files are saved, when files change on disk and when
 Files with diagnostics (`diagnostics.min_severity` and worse) take the color
 of the worst one and show their count; folders take the color.
 
+Files with unsaved changes in a buffer show `●` before the git letter.
+
 ==============================================================================
 7. ICONS                                                      *vimtreex-icons*
 
@@ -165,7 +180,7 @@ else from a built-in table.
                                                              *vimtreex-glyphs*
 `glyphs` overrides the glyphs of the set in use: `arrow_closed`,
 `arrow_open`, `folder`, `folder_open`, `folder_empty`, `folder_empty_open`,
-`folder_link`, `file`, `indent`, `symlink_arrow`, `folder_changed`,
+`folder_link`, `file`, `indent`, `symlink_arrow`, `folder_changed`, `unsaved`,
 `git = { modified, renamed, deleted, added, untracked, conflict, ignored }`,
 `buttons = { new_file, new_folder, refresh, collapse, hide, show }`.
 
@@ -213,7 +228,8 @@ Every group is a default link; override them in your colorscheme.
 
 VimtreexFolder VimtreexFolderIcon VimtreexFile VimtreexArrow VimtreexIndent
 VimtreexSymlink VimtreexEmpty VimtreexCurrent VimtreexSelected
-VimtreexHover VimtreexDropTarget VimtreexCut VimtreexRoot VimtreexWinbar
+VimtreexHover VimtreexDropTarget VimtreexCut VimtreexUnsaved VimtreexFilter
+VimtreexMatch VimtreexRoot VimtreexWinbar
 VimtreexButton VimtreexRail VimtreexRailButton VimtreexMenuKey
 VimtreexMenuDisabled
 VimtreexGitModified VimtreexGitAdded VimtreexGitRenamed VimtreexGitDeleted
@@ -230,6 +246,7 @@ require('vimtreex').close()             close tree and rail
 require('vimtreex').find(path?)         show with a file selected
 require('vimtreex').refresh()           reload
 require('vimtreex').set_root(path)      show a folder
+require('vimtreex').filter(text?)       filter; nil asks, '' ends it
 require('vimtreex').button(label?)      clickable bar segment that toggles
 
  vim:tw=78:ts=8:ft=help:norl:

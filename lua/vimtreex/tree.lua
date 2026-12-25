@@ -80,6 +80,12 @@ local function compare(a, b)
   return M.natural_less(a.name, b.name)
 end
 
+--- Folders first, then by name
+---@param nodes vimtreex.Node[]
+function M.sort(nodes)
+  table.sort(nodes, compare)
+end
+
 --- Read a folder's entries; existing children keep their state
 ---@param node vimtreex.Node
 function M.load(node)
@@ -122,26 +128,33 @@ function M.load(node)
     children[#children + 1] = c
   end
 
-  table.sort(children, compare)
+  M.sort(children)
   node.children = children
+end
+
+--- Hidden because of its name (dotfiles, custom patterns)
+---@param name string
+---@return boolean
+function M.hidden_name(name)
+  local f = state.filters
+
+  if f.dotfiles and name:sub(1, 1) == '.' then
+    return true
+  end
+
+  for _, pattern in ipairs(f.custom or {}) do
+    if name:match(pattern) then
+      return true
+    end
+  end
+
+  return false
 end
 
 ---@param node vimtreex.Node
 ---@return boolean
 function M.hidden(node)
-  local f = state.filters
-
-  if f.dotfiles and node.name:sub(1, 1) == '.' then
-    return true
-  end
-
-  for _, pattern in ipairs(f.custom or {}) do
-    if node.name:match(pattern) then
-      return true
-    end
-  end
-
-  return f.gitignored and git.status(node.path) == 'ignored' or false
+  return M.hidden_name(node.name) or (state.filters.gitignored and git.status(node.path) == 'ignored') or false
 end
 
 --- Children shown in the tree (loaded on demand, filters applied)

@@ -142,6 +142,22 @@ function M._init()
     end,
   })
 
+  -- Unsaved markers. BufModifiedSet only tells about the current buffer: `:wall` and `:bdelete!` change others too.
+  local unsaved_changed = util.debounce(50, function()
+    if tree_shown() then
+      view().render()
+    end
+  end)
+
+  vim.api.nvim_create_autocmd({ 'BufModifiedSet', 'BufWritePost', 'BufUnload' }, {
+    group = group,
+    callback = function(ev)
+      if util.buf_path(ev.buf) and (ev.event ~= 'BufUnload' or vim.bo[ev.buf].modified) then
+        unsaved_changed()
+      end
+    end,
+  })
+
   vim.api.nvim_create_autocmd({ 'FocusGained', 'ShellCmdPost' }, {
     group = group,
     callback = function()
@@ -313,6 +329,18 @@ end
 
 function M.refresh()
   view().refresh()
+end
+
+--- Show only the files whose path has every word of a text
+---@param text string? nil asks for it, '' shows everything
+function M.filter(text)
+  if text == nil then
+    require('vimtreex.filter').prompt()
+    return
+  end
+
+  view().open()
+  require('vimtreex.filter').set(text)
 end
 
 --- Show a folder in the tree

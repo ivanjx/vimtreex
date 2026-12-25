@@ -27,6 +27,9 @@ local subcommands = {
   collapse = function()
     require('vimtreex.actions').run('collapse_all')
   end,
+  filter = function(arg)
+    api().filter(arg)
+  end,
   root = function(arg)
     api().set_root(arg or vim.fn.getcwd())
   end,

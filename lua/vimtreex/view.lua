@@ -136,6 +136,16 @@ local function find_win(buf, tab)
   return nil
 end
 
+local function filter()
+  return require('vimtreex.filter')
+end
+
+--- Root of what is shown: the matches of the filter, else the whole tree
+---@return vimtreex.Node
+function M.top()
+  return state.filter and state.filter.root or state.root
+end
+
 --- Window showing the tree in a tabpage (default: current)
 ---@param tab integer?
 ---@return integer?
@@ -284,6 +294,8 @@ function M.set_root(path)
     return
   end
 
+  filter().reset()
+
   local node = old and util.under(path, old.path) and tree.find(old, path, { load = true }) or nil
 
   if not node or not node.dir then
@@ -344,7 +356,7 @@ local function build()
     end
   end
 
-  add(state.root, 0)
+  add(M.top(), 0)
   return lines
 end
 
@@ -354,7 +366,7 @@ end
 ---@field line_hl string?
 
 ---@param line vimtreex.Line
----@param ctx {g: table, icons: boolean, arrow_w: integer, cut: table<string, boolean>}
+---@param ctx {g: table, icons: boolean, arrow_w: integer, cut: table<string, boolean>, unsaved: table<string, boolean>, words: string[], ignore_case: boolean}
 ---@return string
 ---@return vimtreex.LineMarks
 local function format(line, ctx)
@@ -434,6 +446,16 @@ local function format(line, ctx)
 
   local name_end = col
 
+  -- What the filter found in the name
+  for _, word in ipairs(ctx.words) do
+    local label = ctx.ignore_case and line.label:lower() or line.label
+    local first, last = label:find(word:match('[^/]*$'), 1, true)
+
+    if first and last >= first then
+      hls[#hls + 1] = { line.name_col + first - 1, line.name_col + last, 'VimtreexMatch', 130 }
+    end
+  end
+
   if node.link then
     add(g.symlink_arrow .. node.link, 'VimtreexSymlink')
   end
@@ -450,6 +472,11 @@ local function format(line, ctx)
 
   if diag and diag.count > 0 then
     right[#right + 1] = { tostring(diag.count), diag_hl[diag.severity] }
+    right[#right + 1] = { ' ' }
+  end
+
+  if ctx.unsaved[key] and ctx.g.unsaved ~= '' then
+    right[#right + 1] = { ctx.g.unsaved, 'VimtreexUnsaved' }
     right[#right + 1] = { ' ' }
   end
 
@@ -493,7 +520,24 @@ function M.render()
     icons = icons.enabled(),
     arrow_w = math.max(vim.api.nvim_strwidth(g.arrow_open), vim.api.nvim_strwidth(g.arrow_closed)),
     cut = {},
+    unsaved = {},
+    words = {},
+    ignore_case = false,
   }
+
+  if state.filter then
+    ctx.words, ctx.ignore_case = filter().words(state.filter.text)
+  end
+
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[b].modified then
+      local path = util.buf_path(b)
+
+      if path then
+        ctx.unsaved[util.key(path)] = true
+      end
+    end
+  end
 
   if state.clipboard and state.clipboard.mode == 'cut' then
     for _, p in ipairs(state.clipboard.paths) do
@@ -508,8 +552,17 @@ function M.render()
     text[i], marks[i] = format(line, ctx)
   end
 
-  if #lines == 0 then
-    text[1] = '  ' .. (state.root.error or '(empty folder)')
+  -- A line of its own below the items (or instead of them)
+  local note
+
+  if state.filter then
+    note = state.filter.loading and 'Searching…' or #lines == 0 and '(no matches)' or state.filter.more and '… more matches' or nil
+  elseif #lines == 0 then
+    note = state.root.error or '(empty folder)'
+  end
+
+  if note then
+    text[#lines + 1] = '  ' .. note
   end
 
   state.lines = lines
@@ -524,8 +577,8 @@ function M.render()
 
   hover_lnum, drop_lnum = nil, nil
 
-  if #lines == 0 then
-    vim.api.nvim_buf_set_extmark(buf, ns, 0, 0, { end_col = #text[1], hl_group = 'VimtreexEmpty' })
+  if note then
+    vim.api.nvim_buf_set_extmark(buf, ns, #lines, 0, { end_col = #text[#lines + 1], hl_group = 'VimtreexEmpty' })
   end
 
   for i, m in ipairs(marks) do
@@ -553,11 +606,17 @@ function M.render()
 
   local open_dirs = {}
 
-  tree.each_loaded(state.root, function(n)
+  local function add_open(n)
     if n.open then
       open_dirs[#open_dirs + 1] = n.path
     end
-  end)
+  end
+
+  tree.each_loaded(state.root, add_open)
+
+  if state.filter then
+    tree.each_loaded(state.filter.root, add_open)
+  end
 
   -- The folders of a grouped a/b/c line are shown too: a new item in one of them splits the line
   for _, line in ipairs(lines) do
@@ -589,6 +648,18 @@ function M.line_of(path)
   end
 
   return nil
+end
+
+--- Put the tree cursor on the first file shown
+function M.select_first_file()
+  local win = M.win()
+
+  for lnum, line in ipairs(win and state.lines or {}) do
+    if not line.node.dir then
+      vim.api.nvim_win_set_cursor(win, { lnum, line.name_col })
+      return
+    end
+  end
 end
 
 ---@param lnum integer
@@ -708,11 +779,20 @@ function M.winbar()
   end
 
   local root = state.root and state.root.name or ''
+  local title
+
+  if state.filter then
+    title = winbar.button('tree', ' /' .. state.filter.text .. ' × ', function()
+      filter().clear()
+    end, 'VimtreexFilter')
+  else
+    title = winbar.button('tree', ' ' .. root .. ' ', function()
+      actions.run('root_menu', true)
+    end, 'VimtreexRoot')
+  end
 
   return table.concat({
-    winbar.button('tree', ' ' .. root .. ' ', function()
-      actions.run('root_menu', true)
-    end, 'VimtreexRoot'),
+    title,
     '%<%=',
     button(b.new_file, 'create'),
     button(b.new_folder, 'create_folder'),
@@ -865,6 +945,7 @@ function M.reload(dirs)
   end
 
   M.render()
+  filter().update()
 end
 
 --- Reload every loaded folder, git status and diagnostics
@@ -877,14 +958,20 @@ function M.refresh()
   git.refresh_all()
   diagnostics.update()
   M.render()
+  filter().update()
 end
 
 --- Expand the folders down to a path and put the tree cursor on it
 ---@param path string
+---@param opts {unfilter: boolean?}? unfilter: end the filter, which may not match the path
 ---@return boolean found
-function M.reveal(path)
+function M.reveal(path, opts)
   if not state.root or not util.under(path, state.root.path) then
     return false
+  end
+
+  if opts and opts.unfilter then
+    filter().reset()
   end
 
   if not tree.find(state.root, path, { load = true, open = true }) then

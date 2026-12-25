@@ -1,5 +1,6 @@
 -- Tree actions: keys, menus, winbar buttons and mouse gestures all go through these
 local config = require('vimtreex.config')
+local filter = require('vimtreex.filter')
 local fs = require('vimtreex.fs')
 local git = require('vimtreex.git')
 local input = require('vimtreex.ui.input')
@@ -111,8 +112,8 @@ end
 function M.toggle_dir(node)
   node.open = not node.open
 
-  -- Folders change while closed (only open ones are watched)
-  if node.open then
+  -- Folders change while closed (only open ones are watched). A filtered folder holds the matches, not its items.
+  if node.open and not state.filter then
     tree.load(node)
   end
 
@@ -184,7 +185,7 @@ local function create(ctx, folder)
     end
 
     view.reload({ dir.path })
-    view.reveal(path)
+    view.reveal(path, { unfilter = true })
     git.refresh_path(path)
 
     if not is_dir then
@@ -314,7 +315,7 @@ function M.rename(ctx)
 
     if transfer_one(node.path, dst, 'cut') then
       view.reload({ parent, util.parent(dst) })
-      view.reveal(dst)
+      view.reveal(dst, { unfilter = true })
       git.refresh_path(dst)
     end
   end)
@@ -507,7 +508,7 @@ function M.transfer(paths, dest, mode, opts)
     git.refresh_path(dest)
 
     if last then
-      view.reveal(last)
+      view.reveal(last, { unfilter = true })
     end
 
     if opts.done then
@@ -643,6 +644,8 @@ function M.clear_selection()
   if next(state.selection) then
     state.selection = {}
     view.render()
+  elseif state.filter then
+    filter.clear()
   end
 end
 
@@ -814,6 +817,7 @@ function M.menu_entries(ctx)
       item('create_folder', 'New Folder…', ctx),
       item('paste', paste_label, ctx, not clip),
       '-',
+      item('filter', 'Filter…', ctx),
       item('refresh', 'Refresh', ctx),
       item('collapse_all', 'Collapse All', ctx),
       '-',
@@ -1029,7 +1033,7 @@ M.actions = {
 
       local parent = state.lines[ctx.lnum].top.parent
 
-      if parent and parent ~= state.root then
+      if parent and parent.parent then
         cursor_to(view.line_of(parent.path) or ctx.lnum)
       end
     end,
@@ -1041,7 +1045,7 @@ M.actions = {
       local line = state.lines[ctx.lnum]
       local parent = line and line.top.parent
 
-      if not parent or parent == state.root then
+      if not parent or not parent.parent then
         return
       end
 
@@ -1107,20 +1111,23 @@ M.actions = {
   },
 
   toggle_select = { M.toggle_select, desc = 'Select / unselect', multi = true },
-  clear_selection = { M.clear_selection, desc = 'Clear the selection' },
+  clear_selection = { M.clear_selection, desc = 'Clear the selection, else the filter' },
+  filter = { function() filter.prompt() end, desc = 'Filter the tree by name or path' },
 
   refresh = { function() view.refresh() end, desc = 'Refresh' },
   collapse_all = {
     function()
-      tree.collapse(state.root)
-      state.root.open = true
+      local top = view.top()
+
+      tree.collapse(top)
+      top.open = true
       view.render()
     end,
     desc = 'Collapse all folders',
   },
   expand_all = {
     function(ctx)
-      local node = ctx.node and ctx.node.dir and ctx.node or state.root
+      local node = ctx.node and ctx.node.dir and ctx.node or view.top()
 
       if not tree.expand(node) then
         util.warn('Stopped expanding after 300 folders')
@@ -1135,6 +1142,7 @@ M.actions = {
     function()
       state.filters.dotfiles = not state.filters.dotfiles
       view.render()
+      filter.update()
     end,
     desc = 'Show / hide dotfiles',
   },
@@ -1142,6 +1150,7 @@ M.actions = {
     function()
       state.filters.gitignored = not state.filters.gitignored
       view.render()
+      filter.update()
     end,
     desc = 'Show / hide git ignored files',
   },
@@ -1226,6 +1235,7 @@ M.defaults = {
 
   toggle_select = 'm',
   clear_selection = '<Esc>',
+  filter = 'f',
 
   refresh = 'R',
   collapse_all = 'W',

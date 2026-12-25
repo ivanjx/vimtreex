@@ -19,6 +19,7 @@ local M = {
   clipboard = nil, ---@type {mode: 'cut'|'copy', paths: string[]}?
 
   filters = nil, ---@type {dotfiles: boolean, gitignored: boolean, custom: string[]}
+  filter = nil, ---@type vimtreex.Filter? the tree shows only what matches it
   width = nil, ---@type integer? width the user resized the tree to
 
   current = nil, ---@type string? path of the file in the last focused editor window

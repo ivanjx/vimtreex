@@ -16,6 +16,7 @@ M.plain = {
   indent = '│',
   symlink_arrow = ' ➛ ',
   folder_changed = '●',
+  unsaved = '●',
   git = {
     modified = 'M',
     renamed = 'R',

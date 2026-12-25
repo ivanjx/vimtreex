@@ -11,6 +11,8 @@ It is meant to replace `nvim-tree.lua`. It has no dependencies; when [vimdiffx](
 - **Winbar:** the root folder name (click it to show a parent folder, the working directory or any other folder) and buttons for new file, new folder, refresh, collapse all and hide.
 - **File operations:** create (nested paths, a trailing `/` makes a folder), rename (buffers follow), delete to the trash or permanently, cut / copy / paste, duplicate. Name clashes ask whether to replace, keep both or skip. Confirmations are menus, so they work with the mouse too.
 - **Git:** VS Code-style colored names with a right-aligned status letter, `●` on folders with changes. Git-ignored files are hidden (toggle with `I`). Updates when files or `.git` change.
+- **Filter:** press `f` and type to narrow the tree to matching files.
+- **Unsaved files** show `●`.
 - **Diagnostics:** names take the color of their worst problem, files show the count, folders the color.
 - **Icons:** Nerd Font file type icons, on by default; `icons.enabled = false` switches to plain glyphs for fonts without them. Uses mini.icons or nvim-web-devicons when installed, else a built-in table.
 - **Follows you:** the current file is revealed as you switch buffers, `:cd` changes the root, `nvim dir` and `:edit dir` open the tree on that folder.
@@ -60,6 +62,7 @@ Disable netrw if you want the tree to open folders: `vim.g.loaded_netrwPlugin = 
 | `:Vtx find [file]` | Show the tree with the file (default: current buffer) selected |
 | `:Vtx refresh` | Reload folders, git status and diagnostics |
 | `:Vtx collapse` | Collapse all folders |
+| `:Vtx filter [text]` | Show only matching files (asks without text) |
 | `:Vtx root [dir]` | Show a folder (default: working directory) |
 
 ### Mouse
@@ -93,7 +96,8 @@ Disable netrw if you want the tree to open folders: `vim.g.loaded_netrwPlugin = 
 | `x` `c` `p` | Cut / copy / paste |
 | `y` `Y` `gy` | Copy name / relative path / absolute path |
 | `s` | Open with the system app |
-| `m` / `<Esc>` | Select / clear the selection |
+| `m` / `<Esc>` | Select / clear the selection, else the filter |
+| `f` | Filter the tree as you type (`<CR>` keeps it, `<Esc>` ends it) |
 | `R` | Refresh |
 | `W` `E` | Collapse all / expand all below |
 | `H` `I` | Toggle dotfiles / git-ignored files |
