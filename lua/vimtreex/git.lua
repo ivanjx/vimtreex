@@ -336,6 +336,11 @@ end
 function M.status(path)
   local repo = repo_of(path)
 
+  -- A nested repository's own folder: the outer one knows whether it is ignored, untracked or a changed submodule
+  if repo and util.same(repo.top, path) then
+    repo = repo_of(util.parent(path))
+  end
+
   if not repo then
     return nil
   end

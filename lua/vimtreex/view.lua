@@ -369,6 +369,11 @@ local function format(line, ctx)
       return
     end
 
+    -- Unix file names may hold line breaks; buffer lines may not
+    if s:find('\n', 1, true) then
+      s = s:gsub('\n', '?')
+    end
+
     parts[#parts + 1] = s
 
     if hl then
@@ -553,6 +558,16 @@ function M.render()
       open_dirs[#open_dirs + 1] = n.path
     end
   end)
+
+  -- The folders of a grouped a/b/c line are shown too: a new item in one of them splits the line
+  for _, line in ipairs(lines) do
+    local n = line.node
+
+    while n ~= line.top do
+      n = n.parent
+      open_dirs[#open_dirs + 1] = n.path
+    end
+  end
 
   watch.sync(state.root.path, open_dirs)
 end

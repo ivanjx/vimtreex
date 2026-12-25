@@ -84,6 +84,31 @@ function M.under(path, dir)
   return p:sub(1, #d) == d
 end
 
+--- The paths that are not inside another one of them
+---@param paths string[]
+---@return string[]
+function M.outermost(paths)
+  local set = {}
+
+  for _, p in ipairs(paths) do
+    set[M.key(p)] = true
+  end
+
+  return vim.tbl_filter(function(p)
+    local parent = M.parent(p)
+
+    while parent ~= p do
+      if set[M.key(parent)] then
+        return false
+      end
+
+      p, parent = parent, M.parent(parent)
+    end
+
+    return true
+  end, paths)
+end
+
 --- path relative to base ('' for base itself); the path unchanged when it is outside base
 ---@param path string
 ---@param base string

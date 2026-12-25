@@ -34,6 +34,17 @@ local function describe(paths)
   return #paths == 1 and ("'" .. util.basename(paths[1]) .. "'") or (#paths .. ' items')
 end
 
+--- Path typed by the user: absolute, or relative to dir; "." and ".." are resolved
+---@param dir string
+---@param value string
+---@return string
+local function typed_path(dir, value)
+  value = value:gsub('\\', '/')
+
+  local absolute = value:sub(1, 1) == '/' or (util.is_windows and value:match('^%a:/') ~= nil)
+  return util.normalize(vim.fs.normalize(absolute and value or util.join(dir, value), { expand_env = false }))
+end
+
 ---@param ctx vimtreex.Ctx
 ---@return 'mouse'|'cursor'
 local function at(ctx)
@@ -50,10 +61,23 @@ function M.open_file(path, how, win)
   how = how or 'edit'
 
   local from = vim.api.nvim_get_current_win()
-  local escaped = vim.fn.fnameescape(path)
+
+  -- Without expansion: fnameescape() leaves "[" alone on Windows, where "[id].tsx" would open an existing "i.tsx"
+  local function run(cmd)
+    local ok, err = pcall(vim.api.nvim_cmd, {
+      cmd = cmd,
+      args = { path },
+      magic = { file = false, bar = false },
+      mods = (cmd == 'split' or cmd == 'vsplit') and { split = 'belowright' } or nil,
+    }, {})
+
+    if not ok then
+      util.error(tostring(err))
+    end
+  end
 
   if how == 'tab' then
-    vim.cmd('tabedit ' .. escaped)
+    run('tabedit')
     return
   end
 
@@ -72,14 +96,10 @@ function M.open_file(path, how, win)
   win = win or view.target_win()
   vim.api.nvim_set_current_win(win)
 
-  local cmd = ({ vsplit = 'belowright vsplit ', split = 'belowright split ' })[how] or 'edit '
-
-  if cmd ~= 'edit ' or not util.same(util.buf_path(vim.api.nvim_get_current_buf()) or '', path) then
-    local ok, err = pcall(vim.cmd, cmd .. escaped)
-
-    if not ok then
-      util.error(tostring(err))
-    end
+  if how == 'vsplit' or how == 'split' then
+    run(how)
+  elseif not util.same(util.buf_path(vim.api.nvim_get_current_buf()) or '', path) then
+    run('edit')
   end
 
   if how == 'preview' and vim.api.nvim_win_is_valid(from) then
@@ -142,10 +162,8 @@ local function create(ctx, folder)
     value = value:gsub('\\', '/')
 
     local is_dir = folder or value:sub(-1) == '/'
-    value = value:gsub('/+$', '')
 
-    local path = (value:match('^%a:') or value:match('^/')) and util.normalize(value)
-      or util.normalize(util.join(dir.path, value))
+    local path = typed_path(dir.path, value)
 
     if fs.exists(path) then
       util.error(util.basename(path) .. ' already exists')
@@ -277,9 +295,14 @@ function M.rename(ctx)
     win = view.win(),
     lnum = ctx.lnum,
   }, function(value)
-    local dst = util.normalize(util.join(parent, (value:gsub('\\', '/'))))
+    local dst = typed_path(parent, value)
 
     if dst == node.path then
+      return
+    end
+
+    if node.dir and util.under(dst, node.path) and not util.same(dst, node.path) then
+      util.error(('Cannot move %s into itself'):format(node.name))
       return
     end
 
@@ -297,12 +320,13 @@ function M.rename(ctx)
   end)
 end
 
+--- The paths of a context without the root and without items whose folder is among them too
 ---@param ctx vimtreex.Ctx
 ---@return string[]
 local function deletable(ctx)
-  return vim.tbl_filter(function(p)
+  return util.outermost(vim.tbl_filter(function(p)
     return not util.same(p, state.root.path)
-  end, ctx.paths)
+  end, ctx.paths))
 end
 
 ---@param paths string[]
@@ -373,6 +397,53 @@ end
 
 -- Cut, copy, paste, drag and drop
 
+--- Transfer src over an existing dst, which is only deleted once src is in place
+---@param src string
+---@param dst string
+---@param mode 'cut'|'copy'
+---@return boolean ok
+local function replace_one(src, dst, mode)
+  if util.under(src, dst) then
+    util.error(('Cannot replace %s: it contains %s'):format(dst, src))
+    return false
+  end
+
+  release(dst)
+  close_buffers(dst)
+
+  local backup = fs.unique(util.parent(dst), util.basename(dst) .. '.replaced')
+  local ok, err = fs.rename(dst, backup)
+
+  if not ok then
+    util.error(('Cannot replace %s: %s'):format(dst, err))
+    return false
+  end
+
+  if transfer_one(src, dst, mode) then
+    ok, err = fs.remove(backup)
+
+    if not ok then
+      util.error(('Cannot delete the replaced %s: %s'):format(backup, err))
+    end
+
+    return true
+  end
+
+  -- A partial copy stays: after a move across devices it may be all that is left of some files
+  if fs.exists(dst) then
+    util.error(('The replaced %s was kept as %s'):format(util.basename(dst), backup))
+    return false
+  end
+
+  ok, err = fs.rename(backup, dst)
+
+  if not ok then
+    util.error(('Cannot restore %s from %s: %s'):format(dst, backup, err))
+  end
+
+  return false
+end
+
 --- Move or copy paths into a folder; asks what to do with name clashes
 ---@param paths string[]
 ---@param dest string folder
@@ -393,7 +464,7 @@ function M.transfer(paths, dest, mode, opts)
       util.error(('Cannot %s %s into itself'):format(mode == 'cut' and 'move' or 'copy', name))
     elseif util.same(dst, src) then
       if mode == 'copy' then
-        plan[#plan + 1] = { src = src, dst = fs.unique(dest, name) }
+        plan[#plan + 1] = { src = src, dst = dst }
       end
     elseif fs.exists(dst) then
       conflicts[#conflicts + 1] = { src = src, dst = dst }
@@ -406,23 +477,24 @@ function M.transfer(paths, dest, mode, opts)
     vim.list_extend(plan, extra)
 
     local dirs, last = { dest }, nil
+    local written = {}
 
     for _, p in ipairs(plan) do
-      local ok = true
+      local dst, replace = p.dst, false
 
-      if p.replace then
-        if util.under(p.src, p.dst) then
-          util.error(('Cannot replace %s: it contains %s'):format(p.dst, p.src))
-          ok = false
+      -- Checked now, not while planning: items from different folders may share a name, and must not
+      -- overwrite each other
+      if fs.exists(dst) then
+        if p.replace and not written[util.key(dst)] then
+          replace = true
         else
-          release(p.dst)
-          close_buffers(p.dst)
-          ok = fs.remove(p.dst)
+          dst = fs.unique(dest, util.basename(dst))
         end
       end
 
-      if ok and transfer_one(p.src, p.dst, mode) then
-        last = p.dst
+      if (replace and replace_one or transfer_one)(p.src, dst, mode) then
+        last = dst
+        written[util.key(dst)] = true
 
         if mode == 'cut' then
           dirs[#dirs + 1] = util.parent(p.src)
@@ -456,7 +528,7 @@ function M.transfer(paths, dest, mode, opts)
 
   menu.open({
     { label = 'Replace', action = each(function(c) return { src = c.src, dst = c.dst, replace = true } end) },
-    { label = 'Keep Both', action = each(function(c) return { src = c.src, dst = fs.unique(dest, util.basename(c.src)) } end) },
+    { label = 'Keep Both', action = each(function(c) return { src = c.src, dst = c.dst } end) },
     { label = 'Skip', action = function() run({}) end },
     '-',
     { label = 'Cancel', action = function() end },
@@ -506,6 +578,8 @@ end
 ---@param paths string[]
 ---@param dest string
 function M.drop(paths, dest)
+  paths = util.outermost(paths)
+
   if not config.options.mouse.confirm_drop then
     M.transfer(paths, dest, 'cut', { mouse = true })
     return
@@ -992,10 +1066,9 @@ M.actions = {
   paste = { M.paste, desc = 'Paste into the folder' },
   duplicate = {
     function(ctx)
-      local paths = deletable(ctx)
-
-      if #paths > 0 then
-        M.transfer(paths, util.parent(paths[1]), 'copy', { mouse = ctx.mouse })
+      -- Each copy goes next to its original
+      for _, path in ipairs(deletable(ctx)) do
+        M.transfer({ path }, util.parent(path), 'copy', { mouse = ctx.mouse })
       end
     end,
     desc = 'Duplicate',

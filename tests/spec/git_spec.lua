@@ -62,6 +62,18 @@ describe('git', function()
     h.eq('', h.marks(line('build')))
   end)
 
+  it('hides an ignored repository nested in another one', function()
+    local t = h.repo({ ['a.txt'] = 'a\n', ['.gitignore'] = 'clone/\n' })
+    t.mkdir('clone')
+    t.git('init', '-q', 'clone')
+    t.write('clone/x.txt', 'x')
+
+    require('vimtreex').open({ path = t.dir })
+    h.wait(function()
+      return vim.deep_equal({ '.gitignore', 'a.txt' }, h.labels())
+    end, 5000, 'nested repository hidden')
+  end)
+
   it('updates after a commit made outside the tree', function()
     local t = h.repo({ ['a.txt'] = 'a\n' })
     t.write('a.txt', 'changed\n')

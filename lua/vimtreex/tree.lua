@@ -163,6 +163,21 @@ function M.visible(node)
   return out
 end
 
+---@param node vimtreex.Node
+---@param name string
+---@return vimtreex.Node?
+local function child(node, name)
+  local key = util.key(name)
+
+  for _, c in ipairs(node.children) do
+    if util.key(c.name) == key then
+      return c
+    end
+  end
+
+  return nil
+end
+
 --- The node for a path under root
 ---@param root vimtreex.Node
 ---@param path string
@@ -178,7 +193,9 @@ function M.find(root, path, opts)
   local node = root
 
   for part in util.relative(path, root.path):gmatch('[^/]+') do
-    if not node.children then
+    local stale = node.children ~= nil
+
+    if not stale then
       if not opts.load then
         return nil
       end
@@ -186,14 +203,12 @@ function M.find(root, path, opts)
       M.load(node)
     end
 
-    local key = util.key(part)
-    local found
+    local found = child(node, part)
 
-    for _, c in ipairs(node.children) do
-      if util.key(c.name) == key then
-        found = c
-        break
-      end
+    -- Closed folders are not watched: what they had when last read may be out of date
+    if not found and stale and opts.load then
+      M.load(node)
+      found = child(node, part)
     end
 
     if not found then

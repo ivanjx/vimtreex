@@ -44,7 +44,8 @@ function M.setup()
       return
     end
 
-    local arg = opts.fargs[2] and vim.fn.expand(opts.fargs[2]) or nil
+    -- Paths may have unescaped spaces (completion inserts them that way)
+    local arg = opts.fargs[2] and vim.fn.expand(table.concat(opts.fargs, ' ', 2)) or nil
     fn(arg)
   end, {
     nargs = '*',

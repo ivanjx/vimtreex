@@ -135,6 +135,116 @@ describe('actions', function()
     h.eq('new', t.read('dest/a.txt'))
   end)
 
+  it('keeps both of two pasted items sharing a name', function()
+    local t = h.dir({ ['a/x.txt'] = 'from a', ['b/x.txt'] = 'from b', ['dest/'] = true })
+    open(t)
+
+    require('vimtreex.actions').transfer({ t.path('a/x.txt'), t.path('b/x.txt') }, t.path('dest'), 'cut')
+
+    h.eq('from a', t.read('dest/x.txt'))
+    h.eq('from b', t.read('dest/x copy.txt'))
+  end)
+
+  for _, case in ipairs({ { 'replace', '<CR>', 'from a', 'from b' }, { 'keep both', 'j<CR>', 'old', 'from a' } }) do
+    it('keeps every pasted item when they share a name that is taken: ' .. case[1], function()
+      local t = h.dir({ ['a/x.txt'] = 'from a', ['b/x.txt'] = 'from b', ['dest/x.txt'] = 'old' })
+      open(t)
+
+      require('vimtreex.actions').transfer({ t.path('a/x.txt'), t.path('b/x.txt') }, t.path('dest'), 'cut')
+      h.feed(case[2])
+      vim.wait(50)
+
+      h.eq(case[3], t.read('dest/x.txt'))
+      h.eq(case[4], t.read('dest/x copy.txt'))
+      h.eq(case[1] == 'replace' and 2 or 3, #vim.fn.readdir(t.path('dest')))
+    end)
+  end
+
+  it('restores the replaced file when the move fails', function()
+    local t = h.dir({ ['src/x.txt'] = 'new', ['dest/x.txt'] = 'old' })
+    open(t)
+
+    local fs = require('vimtreex.fs')
+    local rename, notify = fs.rename, vim.notify
+    local messages = {}
+
+    vim.notify = function(msg) messages[#messages + 1] = msg end
+    fs.rename = function(src, dst)
+      if src == t.path('src/x.txt') then
+        return false, 'EBUSY'
+      end
+
+      return rename(src, dst)
+    end
+
+    require('vimtreex.actions').transfer({ t.path('src/x.txt') }, t.path('dest'), 'cut')
+    h.feed('<CR>')
+    vim.wait(50)
+    fs.rename, vim.notify = rename, notify
+
+    h.eq(1, #messages)
+    h.eq('new', t.read('src/x.txt'))
+    h.eq('old', t.read('dest/x.txt'))
+    h.eq({ 'x.txt' }, vim.fn.readdir(t.path('dest')))
+  end)
+
+  it('acts once on a folder selected together with its contents', function()
+    local t = h.dir({ ['dir/a.txt'] = 'a', ['dir/b.txt'] = 'b', ['dest/'] = true })
+    open(t)
+
+    h.select('dir')
+    h.action('open')
+
+    local actions, view = require('vimtreex.actions'), require('vimtreex.view')
+    actions.actions.cut[1](view.ctx(2, { 2, 4 }))
+    h.eq({ t.path('dir') }, require('vimtreex.state').clipboard.paths)
+  end)
+
+  it('duplicates each selected item next to its original', function()
+    local t = h.dir({ ['a/x.txt'] = 'x', ['b/y.txt'] = 'y' })
+    open(t)
+
+    require('vimtreex.actions').actions.duplicate[1]({ paths = { t.path('a/x.txt'), t.path('b/y.txt') } })
+    h.truthy(t.exists('a/x copy.txt') and t.exists('b/y copy.txt'), 'copied in place')
+  end)
+
+  it('opens names with wildcard characters literally', function()
+    local t = h.dir({ ['[id].txt'] = 'x', ['i.txt'] = 'x', ['a#b %.txt'] = 'x' })
+    open(t)
+
+    for _, how in ipairs({ 'edit', 'vsplit', 'split', 'tab' }) do
+      for _, name in ipairs({ '[id].txt', 'a#b %.txt' }) do
+        require('vimtreex.actions').open_file(t.path(name), how)
+        h.eq(t.path(name), require('vimtreex.util').buf_path(0), how)
+      end
+    end
+  end)
+
+  it('resolves ".." in typed paths', function()
+    local t = h.dir({ ['src/a.txt'] = 'x', ['src/b.txt'] = 'x' })
+    open(t)
+
+    h.select('src')
+    h.action('open')
+    h.select('a.txt')
+    h.action('rename')
+    answer('../moved.txt')
+
+    h.truthy(t.exists('moved.txt'), 'moved up')
+    h.eq({ 'src', '  b.txt', 'moved.txt' }, h.labels())
+    h.eq('moved.txt', require('vimtreex.view').ctx().node.name)
+  end)
+
+  it('refuses to rename a folder into itself', function()
+    local t = h.dir({ ['dir/a.txt'] = 'x' })
+    open(t)
+
+    h.select('dir')
+    h.action('rename')
+    answer('dir/x/y')
+    h.eq({ 'a.txt' }, vim.fn.readdir(t.path('dir')))
+  end)
+
   it('refuses to move a folder into itself', function()
     local t = h.dir({ ['dir/sub/'] = true })
     open(t)

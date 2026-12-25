@@ -107,7 +107,14 @@ function M.copy(src, dst)
       return false, err
     end
 
-    for _, e in ipairs(M.scandir(src) or {}) do
+    local entries
+    entries, err = M.scandir(src)
+
+    if not entries then
+      return false, err
+    end
+
+    for _, e in ipairs(entries) do
       ok, err = M.copy(util.join(src, e.name), util.join(dst, e.name))
 
       if not ok then

@@ -65,6 +65,47 @@ describe('tree', function()
     h.eq({ 'a/b', '  c', '    deep.txt', '  other.txt', 'z.txt' }, h.labels())
   end)
 
+  it('reveals a file created in a closed folder', function()
+    local t = h.dir({ ['dir/old.txt'] = 'x', ['z.txt'] = 'x' })
+    open(t.dir, { watch = false })
+
+    t.write('dir/new.txt', 'x')
+    h.truthy(require('vimtreex.view').reveal(t.path('dir/new.txt')))
+    h.eq({ 'dir', '  new.txt', '  old.txt', 'z.txt' }, h.labels())
+  end)
+
+  it('splits a grouped line when an item appears in the middle of it', function()
+    local t = h.dir({ ['a/b/c.txt'] = 'x' })
+    open(t.dir)
+    h.eq({ 'a/b' }, h.labels())
+
+    t.write('a/new.txt', 'x')
+    h.wait(function()
+      return h.labels()[1] == 'a'
+    end, 3000, 'watcher reload')
+  end)
+
+  it('shows names with line breaks on one line', function()
+    local t = h.dir({ ['a.txt'] = 'x' })
+    open(t.dir)
+
+    -- Windows cannot create such a file
+    require('vimtreex.state').root.children[1].name = 'a\nb'
+    require('vimtreex.view').render()
+    h.truthy(h.lines()[1]:find('a?b', 1, true), h.lines()[1])
+  end)
+
+  it('opens folders with spaces from the command line', function()
+    local t = h.dir({ ['my dir/a.txt'] = 'x' })
+
+    vim.cmd('Vtx open ' .. t.path('my dir'))
+    h.eq(t.path('my dir'), require('vimtreex.state').root.path)
+
+    vim.cmd('Vtx root ' .. t.dir)
+    vim.cmd('Vtx root ' .. t.path('my\\ dir'))
+    h.eq(t.path('my dir'), require('vimtreex.state').root.path)
+  end)
+
   it('keeps open folders when the root moves up and back down', function()
     local t = h.dir({ ['proj/src/a.txt'] = 'x', ['proj/src/b.txt'] = 'x', ['proj/readme'] = 'x', ['other/x'] = 'x' })
     open(t.path('proj'))
